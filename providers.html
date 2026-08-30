@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Browse Services — QuickServe</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <div class="container nav-inner">
+    <a href="index.html" class="brand"><span class="brand-mark"></span> QuickServe</a>
+    <div class="nav-links">
+      <a href="index.html">Home</a>
+      <a href="providers.html" class="active">Browse Services</a>
+    </div>
+    <div class="nav-actions">
+      <div class="theme-toggle">
+        <button data-theme-btn="dahlia">Dahlia</button>
+        <button data-theme-btn="digital">Digital</button>
+      </div>
+      <span id="navAuthSlot" style="display:flex;gap:10px;"></span>
+    </div>
+  </div>
+</nav>
+
+<section class="section">
+  <div class="container">
+    <span class="eyebrow">All providers</span>
+    <h2 style="margin-bottom:24px;">Browse local service providers</h2>
+
+    <div class="filter-bar">
+      <input type="text" id="searchInput" placeholder="Search by name or keyword…">
+      <select id="sortSelect">
+        <option value="rating">Sort: Top rated</option>
+        <option value="price_low">Sort: Price (low to high)</option>
+        <option value="price_high">Sort: Price (high to low)</option>
+        <option value="experience">Sort: Most experienced</option>
+      </select>
+    </div>
+    <div class="chip-row" id="categoryChips" style="margin-bottom:26px;"></div>
+
+    <div class="card-grid" id="resultsGrid"></div>
+    <p id="emptyMsg" class="empty-state" style="display:none;">No providers match your search. Try a different category or keyword.</p>
+  </div>
+</section>
+
+<footer>
+  <div class="container">QuickServe · Hackathon MVP · Built for the Modern Web &amp; App Development Hackathon</div>
+</footer>
+
+<script type="module">
+  import { initTheme, initNav } from "./js/app.js";
+  import { getProviders } from "./js/store.js";
+  import { renderProviderCard, attachTilt } from "./js/ui.js";
+  import { CATEGORIES } from "./js/seed-data.js";
+
+  initTheme();
+  initNav();
+
+  let allProviders = [];
+  let activeCategory = "All";
+
+  const chips = document.getElementById("categoryChips");
+  chips.innerHTML = ["All", ...CATEGORIES].map(c =>
+    `<button class="chip ${c === "All" ? "active" : ""}" data-cat="${c}">${c}</button>`
+  ).join("");
+
+  chips.addEventListener("click", (e) => {
+    const btn = e.target.closest(".chip");
+    if (!btn) return;
+    activeCategory = btn.dataset.cat;
+    chips.querySelectorAll(".chip").forEach(c => c.classList.toggle("active", c === btn));
+    render();
+  });
+
+  document.getElementById("searchInput").addEventListener("input", render);
+  document.getElementById("sortSelect").addEventListener("change", render);
+
+  function render() {
+    const term = document.getElementById("searchInput").value.trim().toLowerCase();
+    const sort = document.getElementById("sortSelect").value;
+
+    let list = allProviders.filter(p =>
+      (activeCategory === "All" || p.category === activeCategory) &&
+      (!term || p.name.toLowerCase().includes(term) || p.category.toLowerCase().includes(term) || p.location.toLowerCase().includes(term))
+    );
+
+    if (sort === "rating") list = list.sort((a, b) => b.rating - a.rating);
+    if (sort === "price_low") list = list.sort((a, b) => a.price - b.price);
+    if (sort === "price_high") list = list.sort((a, b) => b.price - a.price);
+    if (sort === "experience") list = list.sort((a, b) => b.experience - a.experience);
+
+    const grid = document.getElementById("resultsGrid");
+    const empty = document.getElementById("emptyMsg");
+    if (list.length === 0) {
+      grid.innerHTML = ""; empty.style.display = "block";
+    } else {
+      empty.style.display = "none";
+      grid.innerHTML = list.map(renderProviderCard).join("");
+      attachTilt(grid);
+    }
+  }
+
+  getProviders().then(list => { allProviders = list; render(); });
+</script>
+</body>
+</html>

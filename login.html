@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Log In — QuickServe</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <div class="container nav-inner">
+    <a href="index.html" class="brand"><span class="brand-mark"></span> QuickServe</a>
+    <div class="nav-links"><a href="index.html">Home</a><a href="providers.html">Browse Services</a></div>
+    <div class="nav-actions">
+      <div class="theme-toggle">
+        <button data-theme-btn="dahlia">Dahlia</button>
+        <button data-theme-btn="digital">Digital</button>
+      </div>
+      <span id="navAuthSlot" style="display:flex;gap:10px;"></span>
+    </div>
+  </div>
+</nav>
+
+<div class="form-shell">
+  <span class="eyebrow">Welcome back</span>
+  <h2>Log in to QuickServe</h2>
+  <form id="loginForm" novalidate>
+    <div class="field">
+      <label for="email">Email</label>
+      <input id="email" type="email" required>
+      <div class="field-error" data-error-for="email"></div>
+    </div>
+    <div class="field">
+      <label for="password">Password</label>
+      <input id="password" type="password" required minlength="6">
+      <div class="field-error" data-error-for="password"></div>
+    </div>
+    <button class="btn btn-primary btn-block" type="submit">Log in</button>
+    <p class="field-error" id="formError" style="text-align:center;"></p>
+  </form>
+  <p class="form-note">New to QuickServe? <a href="signup.html" style="color:var(--accent);font-weight:700;">Create an account</a></p>
+</div>
+
+<script type="module">
+  import { initTheme, initNav, toast } from "./js/app.js";
+  import { login } from "./js/store.js";
+
+  initTheme();
+  initNav();
+
+  document.getElementById("loginForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    document.getElementById("formError").textContent = "";
+    const email = document.getElementById("email").value.trim();
+    const password = document.getElementById("password").value;
+    try {
+      const user = await login({ email, password });
+      toast("Welcome back, " + (user.name?.split(" ")[0] || "there") + "!");
+      setTimeout(() => {
+        window.location.href = user.role === "provider" ? "provider-dashboard.html" : "customer-dashboard.html";
+      }, 500);
+    } catch (err) {
+      document.getElementById("formError").textContent = err.message || "Could not log in.";
+    }
+  });
+</script>
+</body>
+</html>

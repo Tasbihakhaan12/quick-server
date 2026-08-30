@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>QuickServe — Book trusted local services</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <div class="container nav-inner">
+    <a href="index.html" class="brand"><span class="brand-mark"></span> QuickServe</a>
+    <div class="nav-links">
+      <a href="index.html" class="active">Home</a>
+      <a href="providers.html">Browse Services</a>
+    </div>
+    <div class="nav-actions">
+      <div class="theme-toggle">
+        <button data-theme-btn="dahlia">Dahlia</button>
+        <button data-theme-btn="digital">Digital</button>
+      </div>
+      <span id="navAuthSlot" style="display:flex;gap:10px;"></span>
+    </div>
+  </div>
+</nav>
+
+<header class="hero hero-gold">
+  <div class="container hero-grid">
+    <div>
+      <span class="eyebrow">Karachi · On-demand local services</span>
+      <h1>Find a provider you can trust, book them in minutes.</h1>
+      <p class="lede">QuickServe replaces the scattered WhatsApp threads and phone tag with one place to browse verified local providers, book a time slot, and track the job from request to completion.</p>
+      <div class="hero-cta">
+        <a href="providers.html" class="btn btn-primary">Browse providers</a>
+        <a href="signup.html" class="btn btn-ghost">Become a provider</a>
+      </div>
+      <div class="hero-stats">
+        <div><strong>8+</strong><span>Service categories</span></div>
+        <div><strong>4.7</strong><span>Average rating</span></div>
+        <div><strong>24/7</strong><span>Booking, always open</span></div>
+      </div>
+    </div>
+    <div class="cube-field">
+      <svg class="facet-svg" id="facetSvg"></svg>
+    </div>
+  </div>
+</header>
+
+<section class="section">
+  <div class="container">
+    <div class="section-head">
+      <div>
+        <span class="eyebrow">How it works</span>
+        <h2>Six steps, start to finish</h2>
+      </div>
+    </div>
+    <div class="card-grid" id="stepsGrid"></div>
+  </div>
+</section>
+
+<section class="section" style="background:var(--bg-alt);">
+  <div class="container">
+    <div class="section-head">
+      <div>
+        <span class="eyebrow">Popular right now</span>
+        <h2>Featured providers</h2>
+      </div>
+      <a href="providers.html" class="btn btn-ghost btn-sm">View all →</a>
+    </div>
+    <div class="card-grid" id="featuredGrid"></div>
+  </div>
+</section>
+
+<footer>
+  <div class="container">QuickServe · Hackathon MVP · Built for the Modern Web &amp; App Development Hackathon</div>
+</footer>
+
+<script type="module">
+  import { initTheme, initNav } from "./js/app.js";
+  import { getProviders } from "./js/store.js";
+  import { renderProviderCard, buildGoldFacets, attachTilt } from "./js/ui.js";
+
+  initTheme();
+  initNav();
+  buildGoldFacets(document.getElementById("facetSvg"), 8, 5);
+
+  const steps = [
+    ["01", "Browse", "Search or filter providers by category, location or price."],
+    ["02", "Book", "Submit a request with service, date, time and details."],
+    ["03", "Accept", "The provider accepts or rejects the request from their dashboard."],
+    ["04", "In progress", "Once accepted, the provider marks work as in progress."],
+    ["05", "Complete", "The provider marks the job completed when it's done."],
+    ["06", "Review", "You rate the completed job from 1 to 5 stars."]
+  ];
+  document.getElementById("stepsGrid").innerHTML = steps.map(([n, t, d]) => `
+    <div class="provider-card">
+      <span class="eyebrow">${n}</span>
+      <h3>${t}</h3>
+      <p style="margin:0;font-size:.88rem;">${d}</p>
+    </div>`).join("");
+
+  getProviders().then(list => {
+    const grid = document.getElementById("featuredGrid");
+    grid.innerHTML = list.slice(0, 6).map(renderProviderCard).join("");
+    attachTilt(grid);
+  });
+</script>
+</body>
+</html>

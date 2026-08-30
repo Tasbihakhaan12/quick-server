@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Provider Details — QuickServe</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <div class="container nav-inner">
+    <a href="index.html" class="brand"><span class="brand-mark"></span> QuickServe</a>
+    <div class="nav-links">
+      <a href="index.html">Home</a>
+      <a href="providers.html" class="active">Browse Services</a>
+    </div>
+    <div class="nav-actions">
+      <div class="theme-toggle">
+        <button data-theme-btn="dahlia">Dahlia</button>
+        <button data-theme-btn="digital">Digital</button>
+      </div>
+      <span id="navAuthSlot" style="display:flex;gap:10px;"></span>
+    </div>
+  </div>
+</nav>
+
+<section class="section">
+  <div class="container pd-grid" id="pdRoot">
+    <p>Loading provider…</p>
+  </div>
+</section>
+
+<footer>
+  <div class="container">QuickServe · Hackathon MVP · Built for the Modern Web &amp; App Development Hackathon</div>
+</footer>
+
+<script type="module">
+  import { initTheme, initNav, toast, escapeHtml, formatDate, starString } from "./js/app.js";
+  import { getProviderById, createBooking, getReviewsForProvider, getSession, onAuth } from "./js/store.js";
+
+  initTheme();
+  initNav();
+
+  const params = new URLSearchParams(location.search);
+  const id = params.get("id");
+  const root = document.getElementById("pdRoot");
+
+  let currentUser = null;
+  onAuth(u => currentUser = u);
+
+  const provider = await getProviderById(id);
+  if (!provider) {
+    root.innerHTML = `<p class="empty-state" style="grid-column:1/-1;">Provider not found. <a href="providers.html">← Back to browse</a></p>`;
+  } else {
+    const reviews = await getReviewsForProvider(provider.id);
+    document.title = provider.name + " — QuickServe";
+
+    root.innerHTML = `
+      <div class="pd-hero">
+        <div class="pd-avatar" style="background:linear-gradient(135deg, var(--accent), var(--accent-2));">${provider.initials}</div>
+        <span class="badge">${escapeHtml(provider.category)}</span>
+        <h2 style="margin-top:10px;">${escapeHtml(provider.name)}</h2>
+        <p>${escapeHtml(provider.bio)}</p>
+        <div class="pd-facts">
+          <div class="pd-fact"><span>Location</span><strong>${escapeHtml(provider.location)}</strong></div>
+          <div class="pd-fact"><span>Experience</span><strong>${provider.experience} years</strong></div>
+          <div class="pd-fact"><span>Starting price</span><strong>Rs ${provider.price} / visit</strong></div>
+          <div class="pd-fact"><span>Rating</span><strong>★ ${provider.rating} (${reviews.length} review${reviews.length === 1 ? "" : "s"})</strong></div>
+        </div>
+
+        <h3 style="margin-top:28px;font-size:1rem;">Recent reviews</h3>
+        <div id="reviewsList">
+          ${reviews.length ? reviews.map(r => `
+            <div class="review-item">
+              <div class="review-stars">${starString(r.review.rating)}</div>
+              ${r.review.comment ? `<p style="margin:.3em 0 0;font-size:.85rem;">${escapeHtml(r.review.comment)}</p>` : ""}
+            </div>`).join("") : `<p style="font-size:.85rem;">No reviews yet — be the first to complete a booking and review.</p>`}
+        </div>
+      </div>
+
+      <div class="form-shell wide" style="margin:0;">
+        <h3>Book ${escapeHtml(provider.name)}</h3>
+        <p style="margin-top:-8px;">Fill in the details below. You'll see this booking on your dashboard once submitted.</p>
+        <form id="bookingForm" novalidate>
+          <div class="field">
+            <label for="service">Service needed</label>
+            <input id="service" required placeholder="e.g. Full apartment deep clean">
+            <div class="field-error" data-error-for="service"></div>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="date">Date</label>
+              <input id="date" type="date" required>
+              <div class="field-error" data-error-for="date"></div>
+            </div>
+            <div class="field">
+              <label for="time">Time</label>
+              <input id="time" type="time" required>
+              <div class="field-error" data-error-for="time"></div>
+            </div>
+          </div>
+          <div class="field">
+            <label for="location">Your location / address</label>
+            <input id="location" required placeholder="House / street / area">
+            <div class="field-error" data-error-for="location"></div>
+          </div>
+          <div class="field">
+            <label for="description">Description</label>
+            <textarea id="description" required placeholder="Any details the provider should know"></textarea>
+            <div class="field-error" data-error-for="description"></div>
+          </div>
+          <button class="btn btn-primary btn-block" type="submit">Submit booking request</button>
+          <p class="form-note" id="authNote"></p>
+        </form>
+      </div>
+    `;
+
+    const form = document.getElementById("bookingForm");
+    const authNote = document.getElementById("authNote");
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      document.querySelectorAll(".field-error").forEach(el => el.textContent = "");
+
+      if (!currentUser) {
+        authNote.textContent = "";
+        authNote.innerHTML = `Please <a href="login.html" style="color:var(--accent);font-weight:700;">log in</a> as a customer to submit a booking.`;
+        return;
+      }
+      if (currentUser.role !== "customer") {
+        authNote.textContent = "Only customer accounts can submit bookings.";
+        return;
+      }
+
+      const fields = { service: "service", date: "date", time: "time", location: "location", description: "description" };
+      let valid = true;
+      const values = {};
+      for (const key in fields) {
+        const el = document.getElementById(fields[key]);
+        values[key] = el.value.trim();
+        if (!values[key]) {
+          document.querySelector(`[data-error-for="${key}"]`).textContent = "This field is required.";
+          valid = false;
+        }
+      }
+      if (values.date && new Date(values.date) < new Date(new Date().toDateString())) {
+        document.querySelector(`[data-error-for="date"]`).textContent = "Pick a date from today onward.";
+        valid = false;
+      }
+      if (!valid) return;
+
+      try {
+        const booking = await createBooking({
+          providerId: provider.id,
+          providerName: provider.name,
+          customerId: currentUser.id,
+          customerName: currentUser.name,
+          service: values.service,
+          date: values.date,
+          time: values.time,
+          location: values.location,
+          description: values.description
+        });
+        toast(`Booking ${booking.bookingId} submitted!`);
+        setTimeout(() => (window.location.href = "customer-dashboard.html"), 700);
+      } catch (err) {
+        toast(err.message || "Something went wrong.");
+      }
+    });
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>My Bookings — QuickServe</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <div class="container nav-inner">
+    <a href="index.html" class="brand"><span class="brand-mark"></span> QuickServe</a>
+    <div class="nav-links"><a href="index.html">Home</a><a href="providers.html">Browse Services</a></div>
+    <div class="nav-actions">
+      <div class="theme-toggle">
+        <button data-theme-btn="dahlia">Dahlia</button>
+        <button data-theme-btn="digital">Digital</button>
+      </div>
+      <span id="navAuthSlot" style="display:flex;gap:10px;"></span>
+    </div>
+  </div>
+</nav>
+
+<section class="section">
+  <div class="container">
+    <div class="dash-header">
+      <div>
+        <span class="eyebrow">Customer dashboard</span>
+        <h2 style="margin:0;">Your bookings</h2>
+      </div>
+      <a href="providers.html" class="btn btn-primary btn-sm">+ New booking</a>
+    </div>
+
+    <div class="stat-row" id="statRow"></div>
+    <div class="booking-list" id="bookingList"><p>Loading…</p></div>
+  </div>
+</section>
+
+<!-- Review modal -->
+<div id="reviewModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:100;align-items:center;justify-content:center;">
+  <div class="form-shell" style="margin:0;">
+    <h3>Leave a review</h3>
+    <p style="margin-top:-6px;" id="reviewProviderName"></p>
+    <div class="stars" id="starPicker">
+      <span data-v="1">★</span><span data-v="2">★</span><span data-v="3">★</span><span data-v="4">★</span><span data-v="5">★</span>
+    </div>
+    <div class="field" style="margin-top:16px;">
+      <label for="reviewComment">Comment (optional)</label>
+      <textarea id="reviewComment" placeholder="How did it go?"></textarea>
+    </div>
+    <div style="display:flex;gap:10px;">
+      <button class="btn btn-ghost btn-block" id="reviewCancel" type="button">Cancel</button>
+      <button class="btn btn-primary btn-block" id="reviewSubmit" type="button">Submit review</button>
+    </div>
+  </div>
+</div>
+
+<footer>
+  <div class="container">QuickServe · Hackathon MVP · Built for the Modern Web &amp; App Development Hackathon</div>
+</footer>
+
+<script type="module">
+  import { initTheme, initNav, requireRole, toast, formatDate, statusLabel } from "./js/app.js";
+  import { getBookingsForCustomer, addReview } from "./js/store.js";
+
+  initTheme();
+  initNav();
+  const user = await requireRole("customer");
+
+  let selectedRating = 0;
+  let activeBookingId = null;
+
+  async function load() {
+    const bookings = (await getBookingsForCustomer(user.id)).sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
+    const listEl = document.getElementById("bookingList");
+    const statEl = document.getElementById("statRow");
+
+    const counts = { pending: 0, accepted: 0, in_progress: 0, completed: 0, rejected: 0 };
+    bookings.forEach(b => counts[b.status] = (counts[b.status] || 0) + 1);
+    statEl.innerHTML = `
+      <div class="stat-card"><strong>${bookings.length}</strong><span>Total bookings</span></div>
+      <div class="stat-card"><strong>${counts.pending}</strong><span>Pending</span></div>
+      <div class="stat-card"><strong>${counts.in_progress || 0}</strong><span>In progress</span></div>
+      <div class="stat-card"><strong>${counts.completed || 0}</strong><span>Completed</span></div>`;
+
+    if (bookings.length === 0) {
+      listEl.innerHTML = `<p class="empty-state">No bookings yet. <a href="providers.html">Browse providers</a> to make your first booking.</p>`;
+      return;
+    }
+
+    listEl.innerHTML = bookings.map(b => `
+      <div class="booking-card">
+        <div class="booking-main">
+          <div class="booking-id">${b.bookingId}</div>
+          <div class="booking-title">${b.service} — ${b.providerName}</div>
+          <div class="booking-sub">${formatDate(b.date)} at ${b.time} · ${b.location}</div>
+          ${b.review ? `<div class="booking-sub" style="color:var(--pending);margin-top:4px;">You rated this ${b.review.rating}/5 ★</div>` : ""}
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:10px;">
+          <span class="status-pill status-${b.status}">${statusLabel(b.status)}</span>
+          ${b.status === "completed" && !b.review
+            ? `<button class="btn btn-primary btn-sm" data-review="${b.id}" data-provider="${b.providerName}">Leave review</button>`
+            : ""}
+        </div>
+      </div>`).join("");
+
+    listEl.querySelectorAll("[data-review]").forEach(btn => {
+      btn.addEventListener("click", () => openReviewModal(btn.dataset.review, btn.dataset.provider));
+    });
+  }
+
+  function openReviewModal(bookingId, providerName) {
+    activeBookingId = bookingId;
+    selectedRating = 0;
+    document.getElementById("reviewProviderName").textContent = `For your completed booking with ${providerName}`;
+    document.getElementById("reviewComment").value = "";
+    paintStars();
+    document.getElementById("reviewModal").style.display = "flex";
+  }
+  function closeReviewModal() { document.getElementById("reviewModal").style.display = "none"; }
+
+  function paintStars() {
+    document.querySelectorAll("#starPicker span").forEach(s => {
+      s.classList.toggle("on", Number(s.dataset.v) <= selectedRating);
+    });
+  }
+  document.getElementById("starPicker").addEventListener("click", (e) => {
+    const s = e.target.closest("span");
+    if (!s) return;
+    selectedRating = Number(s.dataset.v);
+    paintStars();
+  });
+  document.getElementById("reviewCancel").addEventListener("click", closeReviewModal);
+  document.getElementById("reviewSubmit").addEventListener("click", async () => {
+    if (!selectedRating) { toast("Please pick a star rating."); return; }
+    try {
+      await addReview(activeBookingId, selectedRating, document.getElementById("reviewComment").value.trim());
+      toast("Review submitted — thank you!");
+      closeReviewModal();
+      load();
+    } catch (err) {
+      toast(err.message || "Could not submit review.");
+    }
+  });
+
+  load();
+</script>
+</body>
+</html>

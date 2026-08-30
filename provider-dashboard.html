@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Provider Dashboard — QuickServe</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <div class="container nav-inner">
+    <a href="index.html" class="brand"><span class="brand-mark"></span> QuickServe</a>
+    <div class="nav-links"><a href="index.html">Home</a><a href="providers.html">Browse Services</a></div>
+    <div class="nav-actions">
+      <div class="theme-toggle">
+        <button data-theme-btn="dahlia">Dahlia</button>
+        <button data-theme-btn="digital">Digital</button>
+      </div>
+      <span id="navAuthSlot" style="display:flex;gap:10px;"></span>
+    </div>
+  </div>
+</nav>
+
+<section class="section">
+  <div class="container">
+    <div class="dash-header">
+      <div>
+        <span class="eyebrow">Provider dashboard</span>
+        <h2 style="margin:0;">Incoming bookings</h2>
+      </div>
+    </div>
+
+    <div class="stat-row" id="statRow"></div>
+    <div class="filter-bar" style="margin-bottom:24px;">
+      <div class="chip-row" id="statusChips"></div>
+    </div>
+    <div class="booking-list" id="bookingList"><p>Loading…</p></div>
+
+    <p class="form-note" style="margin-top:24px;text-align:left;color:var(--text-muted);font-size:.78rem;">
+      Note: bookings are matched to your provider profile by name for this demo. In production this dashboard would be scoped to a providerId tied to your account.
+    </p>
+  </div>
+</section>
+
+<footer>
+  <div class="container">QuickServe · Hackathon MVP · Built for the Modern Web &amp; App Development Hackathon</div>
+</footer>
+
+<script type="module">
+  import { initTheme, initNav, requireRole, toast, formatDate, statusLabel } from "./js/app.js";
+  import { getBookingsForProvider, updateBookingStatus, getProviders } from "./js/store.js";
+
+  initTheme();
+  initNav();
+  const user = await requireRole("provider");
+
+  // Demo-friendly matching: find (or default to) the seed provider whose name
+  // matches this account's name, so a freshly-signed-up provider still sees
+  // sample bookings to demo the workflow against.
+  const allProviders = await getProviders();
+  const myProvider = allProviders.find(p => p.name.toLowerCase() === (user.name || "").toLowerCase()) || allProviders[0];
+
+  let activeFilter = "all";
+  const NEXT_STEP = { pending: null, accepted: "in_progress", in_progress: "completed" };
+
+  const chipsEl = document.getElementById("statusChips");
+  const filters = ["all", "pending", "accepted", "in_progress", "completed", "rejected"];
+  chipsEl.innerHTML = filters.map(f => `<button class="chip ${f === "all" ? "active" : ""}" data-f="${f}">${f === "all" ? "All" : statusLabel(f)}</button>`).join("");
+  chipsEl.addEventListener("click", (e) => {
+    const btn = e.target.closest(".chip");
+    if (!btn) return;
+    activeFilter = btn.dataset.f;
+    chipsEl.querySelectorAll(".chip").forEach(c => c.classList.toggle("active", c === btn));
+    load();
+  });
+
+  async function load() {
+    const all = (await getBookingsForProvider(myProvider.id)).sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
+    const bookings = activeFilter === "all" ? all : all.filter(b => b.status === activeFilter);
+
+    const counts = { pending: 0, accepted: 0, in_progress: 0, completed: 0, rejected: 0 };
+    all.forEach(b => counts[b.status] = (counts[b.status] || 0) + 1);
+    document.getElementById("statRow").innerHTML = `
+      <div class="stat-card"><strong>${all.length}</strong><span>Total</span></div>
+      <div class="stat-card"><strong>${counts.pending}</strong><span>Pending</span></div>
+      <div class="stat-card"><strong>${counts.in_progress}</strong><span>In progress</span></div>
+      <div class="stat-card"><strong>${counts.completed}</strong><span>Completed</span></div>`;
+
+    const listEl = document.getElementById("bookingList");
+    if (bookings.length === 0) {
+      listEl.innerHTML = `<p class="empty-state">No bookings in this view yet.</p>`;
+      return;
+    }
+
+    listEl.innerHTML = bookings.map(b => {
+      let actions = "";
+      if (b.status === "pending") {
+        actions = `<button class="btn btn-primary btn-sm" data-act="accepted" data-id="${b.id}">Accept</button>
+                   <button class="btn btn-danger btn-sm" data-act="rejected" data-id="${b.id}">Reject</button>`;
+      } else if (NEXT_STEP[b.status]) {
+        actions = `<button class="btn btn-primary btn-sm" data-act="${NEXT_STEP[b.status]}" data-id="${b.id}">Mark ${statusLabel(NEXT_STEP[b.status])}</button>`;
+      }
+      return `
+      <div class="booking-card">
+        <div class="booking-main">
+          <div class="booking-id">${b.bookingId}</div>
+          <div class="booking-title">${b.service} — ${b.customerName}</div>
+          <div class="booking-sub">${formatDate(b.date)} at ${b.time} · ${b.location}</div>
+          <div class="booking-sub">${b.description || ""}</div>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:10px;">
+          <span class="status-pill status-${b.status}">${statusLabel(b.status)}</span>
+          <div class="booking-actions">${actions}</div>
+        </div>
+      </div>`;
+    }).join("");
+
+    listEl.querySelectorAll("[data-act]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        try {
+          await updateBookingStatus(btn.dataset.id, btn.dataset.act);
+          toast(`Booking moved to ${statusLabel(btn.dataset.act)}`);
+          load();
+        } catch (err) {
+          toast(err.message || "Could not update booking.");
+        }
+      });
+    });
+  }
+
+  load();
+</script>
+</body>
+</html>
